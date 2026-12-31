@@ -61,5 +61,8 @@ jobs:
       - name: Bandit (medium+ severity and confidence)
         run: bandit -c pyproject.toml -r src UI -ll -ii
 
+      # CVE-2026-137940 (Pillow 13.0.0): ImageMath integer divide/modulo can crash.
+      # No fixed Pillow release exists yet, and this app never uses PIL.ImageMath.
+      # Remove this --ignore-vuln flag once a fixed Pillow ships.
       - name: pip-audit (runtime and dev requirements)
-        run: pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off
+        run: pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off --ignore-vuln CVE-2026-137940
