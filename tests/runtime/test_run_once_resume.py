@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 
 from src.content.factcheck import _to_payload
 from src.content.brain import ScriptSegment, VideoPackage
 from src.core.config import AppSettings
 from src.runtime.run_checkpoint import (
+    checkpoint_path,
     find_latest_resumable_video_project,
     mark_stage_complete,
     script_package_path,
@@ -33,6 +36,13 @@ def _write_partial_project(project_dir: Path, settings: AppSettings, *, stage: s
     mark_stage_complete(assets, settings, stage)
 
 
+def _backdate_project(project_dir: Path, when: float) -> None:
+    """Pin mtimes on every path the resume scan reads so back-to-back writes never tie."""
+    assets = project_dir / "assets"
+    for path in (project_dir, assets, script_package_path(assets), checkpoint_path(assets)):
+        os.utime(path, (when, when))
+
+
 def test_find_latest_resumable_flat_video_project(tmp_path: Path) -> None:
     settings = AppSettings(llm_model_id="llm-a", image_model_id="img-a")
     root = tmp_path / "videos"
@@ -40,6 +50,7 @@ def test_find_latest_resumable_flat_video_project(tmp_path: Path) -> None:
     older = root / "older_run"
     newer = root / "newer_run"
     _write_partial_project(older, settings)
+    _backdate_project(older, time.time() - 60)
     _write_partial_project(newer, settings, stage="voice")
     cand = find_latest_resumable_video_project(root, settings)
     assert cand is not None
@@ -53,6 +64,7 @@ def test_find_latest_resumable_nested_series_episode(tmp_path: Path) -> None:
     ep1 = series / "episode_001_first"
     ep2 = series / "episode_002_second"
     _write_partial_project(ep1, settings, stage="script_llm")
+    _backdate_project(ep1, time.time() - 60)
     _write_partial_project(ep2, settings, stage="diffusion_image")
     cand = find_latest_resumable_video_project(root, settings)
     assert cand is not None
